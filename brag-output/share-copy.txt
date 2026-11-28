@@ -1,0 +1,1 @@
+Del registro en papel a un QR que cambia cada 30 segundos: AccesoCUT controla la entrada y salida de vehículos en CUTonalá, con alerta de robo incluida. Prototipo de titulación, 70 segundos de recorrido.

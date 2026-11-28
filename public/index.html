@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AccesoCUT · Iniciar sesión</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@700;800&display=swap">
+  <link rel="stylesheet" href="/css/estilos.css">
+  <link rel="icon" href="/icono.svg">
+</head>
+<body>
+  <main class="portada">
+    <section class="izq">
+      <div class="marca"><span class="marca-icono">P</span><span>AccesoCUT<small>Centro Universitario de Tonalá</small></span></div>
+      <div>
+        <h1>Cada vehículo que entra, <em>registrado</em>.</h1>
+        <p>Control de acceso al estacionamiento con código QR dinámico: el alumno lo muestra, la caseta lo escanea y queda una bitácora con hora, vehículo y responsable.</p>
+      </div>
+      <div class="roles">
+        <div><span class="num">1</span><div><b>Alumno</b><small>Registra su vehículo y documentos, y genera su pase QR.</small></div></div>
+        <div><span class="num">2</span><div><b>Caseta</b><small>Escanea el QR, compara foto y placas, y registra entrada o salida.</small></div></div>
+        <div><span class="num">3</span><div><b>Administración</b><small>Aprueba registros y consulta la bitácora completa.</small></div></div>
+      </div>
+    </section>
+
+    <section class="der">
+      <div class="tarjeta">
+        <h2>Iniciar sesión</h2>
+        <p class="tenue">Alumnos: usa tu código de estudiante.</p>
+        <form id="form">
+          <div class="campo">
+            <label for="usuario">Usuario o código</label>
+            <input id="usuario" name="usuario" autocomplete="username" required autofocus>
+          </div>
+          <div class="campo">
+            <label for="clave">Contraseña</label>
+            <input id="clave" name="clave" type="password" autocomplete="current-password" required>
+          </div>
+          <div id="error" class="aviso error oculto"></div>
+          <button class="boton ancho" id="entrar">Entrar</button>
+        </form>
+        <p style="margin-top:16px; text-align:center">¿Eres alumno y aún no tienes cuenta? <a href="/registro.html"><b>Regístrate aquí</b></a></p>
+
+        <div class="demo">
+          <b>Cuentas de prueba del prototipo</b><br>
+          <button data-u="219000001" data-c="demo123">Alumno · 219000001 / demo123</button><br>
+          <button data-u="guardia" data-c="guardia123">Caseta · guardia / guardia123</button><br>
+          <button data-u="admin" data-c="admin123">Administración · admin / admin123</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/comun.js"></script>
+  <script>
+    // Si ya hay sesión abierta, ir directo a su pantalla
+    api('/api/me').then((yo) => { location.href = PAGINAS[yo.rol]; }).catch(() => {});
+
+    const form = document.getElementById('form');
+    const error = document.getElementById('error');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      error.classList.add('oculto');
+      const boton = document.getElementById('entrar');
+      boton.disabled = true;
+      try {
+        const r = await api('/api/login', { body: { usuario: form.usuario.value, clave: form.clave.value } });
+        location.href = PAGINAS[r.rol];
+      } catch (err) {
+        error.textContent = err.message;
+        error.classList.remove('oculto');
+        boton.disabled = false;
+      }
+    });
+    document.querySelectorAll('.demo button').forEach((b) => b.addEventListener('click', () => {
+      form.usuario.value = b.dataset.u;
+      form.clave.value = b.dataset.c;
+      form.requestSubmit();
+    }));
+  </script>
+</body>
+</html>

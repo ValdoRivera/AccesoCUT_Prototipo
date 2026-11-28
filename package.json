@@ -1,0 +1,15 @@
+{
+  "name": "acceso-cut",
+  "version": "1.3.0",
+  "description": "Prototipo de control de acceso vehicular con QR dinámico para CUTonalá",
+  "private": true,
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server.js",
+    "reiniciar": "node -e \"require('fs').rmSync('datos',{recursive:true,force:true});console.log('Datos borrados. Al volver a iniciar se crean las cuentas de prueba.')\""
+  }
+}

@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AccesoCUT · Mi pase</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@700;800&display=swap">
+  <link rel="stylesheet" href="/css/estilos.css">
+  <link rel="icon" href="/icono.svg">
+</head>
+<body>
+  <header class="barra">
+    <a class="marca" href="/alumno.html"><span class="marca-icono">P</span><span>AccesoCUT<small>Mi pase</small></span></a>
+    <span class="espacio"></span>
+    <div class="quien" id="quien"></div>
+    <button class="boton fantasma" onclick="salir()">Salir</button>
+  </header>
+
+  <main class="contenedor">
+    <div id="estado"></div>
+    <div id="aclaracion"></div>
+    <div class="rejilla lado">
+      <section id="col-pase"></section>
+      <section>
+        <div class="tarjeta" id="vehiculo"></div>
+        <div class="tarjeta">
+          <h2>Mis movimientos</h2>
+          <div class="tabla-envoltura"><table><thead><tr><th>Fecha</th><th>Movimiento</th><th>Caseta</th></tr></thead><tbody id="historial"></tbody></table></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="verificacion oculto" id="verificacion" role="alertdialog" aria-modal="true" aria-labelledby="ver-pregunta"></div>
+
+  <script src="/js/comun.js"></script>
+  <script>
+    let alumno = null;
+    let temporizadorQR = null;
+    let temporizadorBarra = null;
+
+    async function cargarPerfil() {
+      const { alumno: a, historial, alerta, aclaracion } = await api('/api/alumno/perfil');
+      const cambioEstado = !alumno || alumno.estado !== a.estado;
+      alumno = a;
+      pintarEstado(aclaracion);
+      pintarAclaracion(aclaracion);
+      pintarVehiculo();
+      pintarHistorial(historial);
+      if (cambioEstado) pintarPase();
+      const lugar = document.getElementById('lugar');
+      if (lugar) lugar.innerHTML = insignia(a.dentro ? 'dentro' : 'fuera');
+      pintarVerificacion(alerta);
+    }
+
+    /* ── Verificación de permanencia: "¿Sigues en el CUT?" ── */
+    let verificacionVista = null;
+    let confirmando = null; // null, 'no' o 'salio'
+
+    function pintarVerificacion(al) {
+      const modal = document.getElementById('verificacion');
+      const caja = document.getElementById('aviso-alerta');
+      if (caja) caja.remove();
+
+      if (al && al.estado === 'pendiente') {
+        if (verificacionVista !== al.id) {
+          verificacionVista = al.id;
+          confirmando = null;
+          avisarDispositivo(al);
+        }
+        modal.classList.remove('oculto');
+        const vehiculo = `${esc((ETIQUETAS[alumno.vehiculo_tipo] || 'vehículo').toLowerCase())} ${placa(alumno.placas)}`;
+        if (confirmando === 'no') {
+          modal.innerHTML = `
+          <div class="caja">
+            <div class="cabeza" style="background:var(--rojo); color:#fff"><div class="icono">🚨</div><h2>Confirmar</h2></div>
+            <div class="cuerpo">
+              <p class="pregunta" id="ver-pregunta" style="font-size:22px">¿Confirmas que no estás en el CUT y no sacaste tu vehículo?</p>
+              <p class="tenue">Tu ${vehiculo} sigue registrada dentro. Se enviará una <b>alerta de posible robo</b> a la caseta y a administración.</p>
+              <div class="botones">
+                <button class="boton fantasma" onclick="confirmando=null; cargarPerfil()">Regresar</button>
+                <button class="boton rojo" onclick="responder(${al.id}, 'no')">Sí, avisar a vigilancia</button>
+              </div>
+            </div>
+          </div>`;
+        } else if (confirmando === 'salio') {
+          modal.innerHTML = `
+          <div class="caja">
+            <div class="cabeza" style="background:var(--tinta); color:#fff"><div class="icono">🔒</div><h2>Confirmar</h2></div>
+            <div class="cuerpo">
+              <p class="pregunta" id="ver-pregunta" style="font-size:22px">¿Saliste con tu vehículo sin registrar la salida?</p>
+              <p class="tenue">Registrar la salida en caseta es obligatorio. Si lo confirmas, <b>tu acceso quedará bloqueado</b>: tendrás que llenar un formulario y acudir a administración para reactivarlo.</p>
+              <div class="botones">
+                <button class="boton fantasma" onclick="confirmando=null; cargarPerfil()">Regresar</button>
+                <button class="boton" onclick="responder(${al.id}, 'salio')">Sí, lo confirmo</button>
+              </div>
+            </div>
+          </div>`;
+        } else {
+          modal.innerHTML = `
+          <div class="caja">
+            <div class="cabeza"><div class="icono">⚠️</div><h2>Alerta de robo posible</h2></div>
+            <div class="cuerpo">
+              <p class="pregunta" id="ver-pregunta">¿Sigues en el CUT?</p>
+              <p class="tenue">Tu vehículo ${placa(alumno.placas)} entró a las <b>${hora(al.entrada)}</b> y lleva <b>${duracion(al.minutosDentro)}</b> en el estacionamiento sin registrar su salida.</p>
+              <div class="botones-col">
+                <button class="boton verde" onclick="responder(${al.id}, 'si')">Sí, sigo en el CUT</button>
+                <button class="boton fantasma" onclick="confirmando='salio'; cargarPerfil()">Salí sin registrar mi salida</button>
+                <button class="boton rojo" onclick="confirmando='no'; cargarPerfil()">No, y no saqué mi vehículo</button>
+              </div>
+            </div>
+          </div>`;
+        }
+        return;
+      }
+
+      modal.classList.add('oculto');
+      if (!al) return;
+      let html = '';
+      if (al.estado === 'activa') {
+        html = `<div class="aviso error" id="aviso-alerta"><h3>🚨 Avisamos a vigilancia</h3>
+          <p>A las ${hora(al.respondida)} reportaste que ya no estás en el CUT. La caseta está buscando tu vehículo ${placa(alumno.placas)}. Si puedes, comunícate con la caseta de vigilancia; si confirmas un robo, repórtalo también al 911.</p></div>`;
+      } else if (al.estado === 'atendida' && al.resolucion !== 'salio') {
+        const ok = al.resolucion !== 'no_localizado';
+        html = `<div class="aviso ${ok ? 'ok' : 'error'}" id="aviso-alerta"><h3>${ok ? '✅' : '❗'} Vigilancia atendió tu alerta</h3>
+          <p><b>${esc(al.resolucionTexto)}</b> (${hora(al.atendida_en)}, ${esc(al.atendida_por)}).${al.nota ? ` ${esc(al.nota)}` : ''}</p></div>`;
+      }
+      if (html) document.getElementById('estado').insertAdjacentHTML('afterbegin', html);
+    }
+
+    async function responder(id, respuesta) {
+      try {
+        await api('/api/alumno/verificacion', { body: { id, respuesta } });
+        confirmando = null;
+        const mensajes = { si: ['Gracias. Te volveremos a preguntar más tarde.', 'ok'], no: ['Alerta enviada a vigilancia.', 'error'], salio: ['Tu acceso fue bloqueado. Llena el formulario.', 'error'] };
+        aviso(...mensajes[respuesta]);
+        await cargarPerfil();
+        if (respuesta === 'salio') document.getElementById('aclaracion').scrollIntoView({ behavior: 'smooth' });
+      } catch (err) { aviso(err.message, 'error'); }
+    }
+
+    /* ── Acceso bloqueado por salida no registrada ── */
+    let aclaracionPintada = '';
+
+    function pintarAclaracion(c) {
+      const caja = document.getElementById('aclaracion');
+      const clave = c ? `${c.id}-${c.estado}` : '';
+      if (clave === aclaracionPintada) return; // no borrar lo que el alumno está escribiendo
+      aclaracionPintada = clave;
+      if (!c) { caja.innerHTML = ''; return; }
+      const origen = c.origen === 'caseta'
+        ? 'La caseta detectó que tu vehículo salió sin registrar su salida.'
+        : 'Reportaste que saliste del CUT sin registrar tu salida en caseta.';
+
+      if (c.estado === 'sin_formulario') {
+        caja.innerHTML = `
+          <div class="aviso error"><h3>🔒 Tu acceso ha sido bloqueado</h3>
+            <p>${origen} Mientras tanto no podrás generar tu pase QR. Para reactivarlo:</p>
+            <ol style="margin:6px 0 0; padding-left:20px"><li>Llena el formulario de aclaración.</li><li>Acude a <b>administración</b> con tu credencial para hablar del caso.</li></ol></div>
+          ${formularioAclaracion()}`;
+        prepararFormulario();
+      } else if (c.estado === 'pendiente') {
+        caja.innerHTML = `<div class="aviso atencion"><h3>🔒 Acceso bloqueado: formulario enviado</h3>
+          <p>Recibimos tu formulario el ${fechaLarga(c.enviada)}. <b>Acude a administración con tu credencial</b> para hablar del caso; ahí se decidirá si se reactiva tu acceso.</p></div>`;
+      } else if (c.estado === 'rechazada') {
+        caja.innerHTML = `<div class="aviso error"><h3>🔒 No se reactivó tu acceso</h3>
+          <p><b>Comentario de administración:</b> ${esc(c.comentario)}</p><p>Acude a administración si necesitas más información.</p></div>`;
+      }
+    }
+
+    function formularioAclaracion() {
+      const p = (n, texto) => `<span class="num-pregunta">${n}</span>${texto}`;
+      return `
+        <form id="form-aclaracion" class="tarjeta" style="margin-bottom:16px" novalidate>
+          <h2>Formulario de aclaración</h2>
+          <p class="tenue">Contesta con la verdad; administración revisará tus respuestas cuando acudas.</p>
+          <div class="rejilla col-2">
+            <div class="campo"><label for="f-fecha">${p(1, '¿Qué día y a qué hora saliste, aproximadamente?')}</label><input type="datetime-local" id="f-fecha" required></div>
+            <div class="campo"><label for="f-acceso">${p(2, '¿Por qué acceso saliste?')}</label>
+              <select id="f-acceso" required><option value="">Selecciona…</option><option value="principal">Caseta principal</option><option value="otro">Otro acceso vehicular</option><option value="no_recuerdo">No recuerdo</option></select></div>
+            <div class="campo"><label for="f-conductor">${p(3, '¿Quién manejaba el vehículo al salir?')}</label>
+              <select id="f-conductor" required><option value="">Selecciona…</option><option value="yo">Yo</option><option value="otra">Otra persona, con mi permiso</option></select></div>
+            <div class="campo oculto" id="campo-nombre"><label for="f-nombre">↳ Nombre completo de quien manejaba</label><input id="f-nombre" maxlength="100"></div>
+            <div class="campo"><label for="f-guardia">${p(4, '¿Había un guardia en la caseta cuando saliste?')}</label>
+              <select id="f-guardia" required><option value="">Selecciona…</option><option value="si">Sí</option><option value="no">No</option><option value="no_recuerdo">No recuerdo</option></select></div>
+            <div class="campo"><label for="f-razon">${p(5, '¿Por qué no se registró tu salida?')}</label>
+              <select id="f-razon" required><option value="">Selecciona…</option><option value="sin_guardia">No había guardia en la caseta</option><option value="no_pidio">El guardia no me pidió el QR</option><option value="prisa">Tenía prisa</option><option value="celular">Mi celular no tenía batería o internet</option><option value="otro">Otro motivo</option></select></div>
+            <div class="campo"><label for="f-poder">${p(6, '¿Tu vehículo está ahora en tu poder?')}</label>
+              <select id="f-poder" required><option value="">Selecciona…</option><option value="si">Sí</option><option value="no">No</option></select></div>
+            <div class="campo"><label for="f-tel">${p(7, 'Teléfono para contactarte')}</label><input id="f-tel" type="tel" inputmode="numeric" maxlength="10" value="${esc(alumno.telefono || '')}" required></div>
+          </div>
+          <div class="aviso error oculto" id="aviso-poder" style="font-size:14px">Si no sabes dónde está tu vehículo, <b>avisa de inmediato a la caseta de vigilancia</b>: puede tratarse de un robo.</div>
+          <div class="campo"><label for="f-desc">${p(8, 'Describe brevemente lo que pasó')}</label><textarea id="f-desc" rows="3" maxlength="600" placeholder="Ej. Salí a las 8 pm por la caseta principal; no había nadie y no esperé." required></textarea></div>
+          <label style="display:flex; gap:10px; align-items:flex-start; font-size:14px; margin:4px 0 16px">
+            <input type="checkbox" id="f-declaro" style="width:auto; margin-top:3px">
+            <span>${p(9, '')}Declaro que la información es verdadera y me comprometo a acudir a administración para aclarar el caso.</span>
+          </label>
+          <div class="aviso error oculto" id="error-aclaracion"></div>
+          <button class="boton ambar grande">Enviar formulario</button>
+        </form>`;
+    }
+
+    function prepararFormulario() {
+      const $ = (id) => document.getElementById(id);
+      const ahoraLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      $('f-fecha').max = ahoraLocal;
+      $('f-conductor').addEventListener('change', (e) => $('campo-nombre').classList.toggle('oculto', e.target.value !== 'otra'));
+      $('f-poder').addEventListener('change', (e) => $('aviso-poder').classList.toggle('oculto', e.target.value !== 'no'));
+      $('f-tel').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
+      $('form-aclaracion').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const error = $('error-aclaracion');
+        error.classList.add('oculto');
+        const boton = e.target.querySelector('button');
+        boton.disabled = true;
+        try {
+          await api('/api/alumno/aclaracion', { body: {
+            fecha_salida: $('f-fecha').value, acceso: $('f-acceso').value, conductor: $('f-conductor').value,
+            conductor_nombre: $('f-nombre').value, guardia_presente: $('f-guardia').value, razon: $('f-razon').value,
+            en_poder: $('f-poder').value, telefono: $('f-tel').value, descripcion: $('f-desc').value, declaro: $('f-declaro').checked,
+          } });
+          aviso('Formulario enviado. Acude a administración.', 'ok');
+          cargarPerfil();
+          scrollTo(0, 0);
+        } catch (err) {
+          error.textContent = err.message;
+          error.classList.remove('oculto');
+          boton.disabled = false;
+        }
+      });
+    }
+
+    // Llama la atención del alumno aunque tenga la app en segundo plano
+    function avisarDispositivo(al) {
+      try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 600]); } catch { /* sin vibración */ }
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification('⚠️ Alerta de robo posible', { body: `¿Sigues en el CUT? Tu vehículo ${al.placas} lleva ${duracion(al.minutosDentro)} dentro.`, tag: `verificacion-${al.id}`, requireInteraction: true });
+        } catch { /* fuera de HTTPS algunos navegadores no la permiten */ }
+      }
+    }
+
+    function duracion(minutos) {
+      const m = Math.max(0, Math.round(minutos || 0));
+      if (m < 60) return `${m} min`;
+      const h = Math.floor(m / 60);
+      return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
+    }
+
+    function pintarEstado(aclaracion) {
+      const a = alumno;
+      const caja = document.getElementById('estado');
+      const mensajes = {
+        pendiente: `<div class="aviso atencion"><h3>Tu registro está en revisión</h3><p>Administración está validando tus documentos. Esta pantalla se actualiza sola cuando te aprueben.</p></div>`,
+        rechazado: `<div class="aviso error"><h3>Tu registro fue rechazado</h3><p><b>Motivo:</b> ${esc(a.motivo)}. Acude a administración para corregirlo.</p></div>`,
+        suspendido: aclaracion ? '' : `<div class="aviso error"><h3>Tu acceso está suspendido</h3><p><b>Motivo:</b> ${esc(a.motivo)}.</p></div>`,
+      };
+      caja.innerHTML = mensajes[a.estado] || '';
+    }
+
+    function pintarPase() {
+      const col = document.getElementById('col-pase');
+      clearTimeout(temporizadorQR); clearInterval(temporizadorBarra);
+      if (alumno.estado !== 'aprobado') {
+        col.innerHTML = `<div class="pase" style="opacity:.92"><div class="qr" style="display:grid;place-items:center;color:var(--tenue);font-weight:700">Pase no disponible</div>
+          <div class="folio">${esc(alumno.folio)}</div><div class="nombre">${esc(alumno.nombre)}</div>
+          <small>${alumno.estado === 'suspendido' ? 'Tu acceso está bloqueado. Revisa las instrucciones de arriba.' : 'Tu pase QR aparecerá aquí cuando tu cuenta sea aprobada.'}</small></div>`;
+        return;
+      }
+      col.innerHTML = `<div class="pase">
+          <small>Muestra este código en la caseta</small>
+          <div class="qr" id="qr" aria-label="Código QR de acceso"></div>
+          <div class="contador-qr"><i id="barra" style="width:100%"></i></div>
+          <small id="cuenta">Cargando…</small>
+          <div style="margin-top:14px" class="folio">${esc(alumno.folio)}</div>
+          <div class="nombre">${esc(alumno.nombre)}</div>
+          <div style="margin-top:8px">${placa(alumno.placas)}</div>
+          <div class="estado-grande" id="lugar">${insignia(alumno.dentro ? 'dentro' : 'fuera')}</div>
+        </div>
+        <p class="tenue" style="font-size:13px; margin-top:12px; text-align:center">El código cambia cada 30 segundos, así que una captura de pantalla no sirve para entrar. Es personal e intransferible.</p>
+        ${'Notification' in window && Notification.permission === 'default' ? `<p style="text-align:center"><button class="boton fantasma chico" onclick="Notification.requestPermission().then(() => this.remove())">🔔 Activar notificaciones de seguridad</button></p>` : ''}`;
+      pedirQR();
+    }
+
+    async function pedirQR() {
+      try {
+        const r = await api('/api/alumno/qr');
+        const desfase = Date.now() - r.servidor; // diferencia de reloj con el servidor
+        document.getElementById('qr').innerHTML = r.svg;
+        const fin = r.expira + desfase;
+        const total = r.ventana * 1000;
+        clearInterval(temporizadorBarra);
+        const actualizar = () => {
+          const resta = Math.max(0, fin - Date.now());
+          document.getElementById('barra').style.width = `${(resta / total) * 100}%`;
+          document.getElementById('cuenta').textContent = `Se renueva en ${Math.ceil(resta / 1000)} s`;
+          document.getElementById('qr').classList.toggle('caducando', resta < 4000);
+        };
+        actualizar();
+        temporizadorBarra = setInterval(actualizar, 250);
+        temporizadorQR = setTimeout(pedirQR, Math.max(1000, fin - Date.now() + 150));
+      } catch (e) {
+        document.getElementById('cuenta').textContent = 'Sin conexión con el servidor. Reintentando…';
+        temporizadorQR = setTimeout(pedirQR, 3000);
+      }
+    }
+
+    function pintarVehiculo() {
+      const a = alumno;
+      document.getElementById('vehiculo').innerHTML = `
+        <div class="titulo-seccion"><h2>Mi vehículo</h2>${insignia(a.estado)}</div>
+        <div class="foto-vehiculo">${a.foto_vehiculo ? `<img src="/archivos/${encodeURIComponent(a.foto_vehiculo)}" alt="Foto del vehículo">` : ''}</div>
+        <dl class="datos">
+          <dt>Tipo</dt><dd>${esc(ETIQUETAS[a.vehiculo_tipo])}</dd>
+          <dt>Placas</dt><dd>${placa(a.placas)}</dd>
+          <dt>Marca / modelo</dt><dd>${esc(a.marca)} ${esc(a.modelo || '')}</dd>
+          <dt>Color</dt><dd>${esc(a.color)}</dd>
+          <dt>Código</dt><dd class="mono">${esc(a.codigo)}</dd>
+          <dt>Carrera</dt><dd>${esc(a.carrera)}</dd>
+        </dl>`;
+    }
+
+    function pintarHistorial(filas) {
+      document.getElementById('historial').innerHTML = filas.length
+        ? filas.map((r) => `<tr><td>${fechaLarga(r.fecha_hora)}</td><td>${insignia(r.tipo)}</td><td class="tenue">${esc(r.guardia)}</td></tr>`).join('')
+        : '<tr><td colspan="3" class="vacio">Aún no tienes movimientos registrados.</td></tr>';
+    }
+
+    exigirSesion('alumno').then((yo) => {
+      if (!yo) return;
+      cargarPerfil();
+      setInterval(() => cargarPerfil().catch(() => {}), 10000); // refleja entradas/salidas y aprobación
+    });
+  </script>
+</body>
+</html>

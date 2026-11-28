@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AccesoCUT · Administración</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@700;800&display=swap">
+  <link rel="stylesheet" href="/css/estilos.css">
+  <link rel="icon" href="/icono.svg">
+</head>
+<body>
+  <header class="barra">
+    <a class="marca" href="/admin.html"><span class="marca-icono">P</span><span>AccesoCUT<small>Administración</small></span></a>
+    <span class="espacio"></span>
+    <a class="boton fantasma" href="/guardia.html">Abrir caseta</a>
+    <div class="quien" id="quien"></div>
+    <button class="boton fantasma" onclick="salir()">Salir</button>
+  </header>
+
+  <main class="contenedor">
+    <nav class="pestanas" role="tablist">
+      <button class="activa" data-p="resumen">Resumen</button>
+      <button data-p="solicitudes">Solicitudes <span class="contador oculto" id="cont-pend">0</span></button>
+      <button data-p="alumnos">Alumnos</button>
+      <button data-p="bitacora">Bitácora</button>
+      <button data-p="alertas">Alertas <span class="contador oculto" id="cont-alertas" style="background:var(--rojo);color:#fff">0</span></button>
+    </nav>
+    <div class="banda-alerta oculto" id="banda-alerta"><span id="banda-texto"></span><button class="boton chico" id="ver-alertas">Ver alerta</button></div>
+
+    <!-- Resumen -->
+    <section id="p-resumen">
+      <div class="kpis" id="kpis"></div>
+      <div class="rejilla lado">
+        <div class="tarjeta">
+          <div class="titulo-seccion"><h2>Movimientos de hoy por hora</h2><div class="leyenda"><span>Entradas</span><span class="s">Salidas</span></div></div>
+          <div class="barras" id="barras"></div>
+          <div class="barras-ejes" id="ejes"></div>
+        </div>
+        <div class="tarjeta">
+          <h2>Últimos accesos denegados</h2>
+          <div class="tabla-envoltura"><table><tbody id="denegados"></tbody></table></div>
+        </div>
+      </div>
+      <div class="tarjeta" style="margin-top:16px">
+        <h2>Vehículos dentro del campus</h2>
+        <div class="tabla-envoltura"><table><thead><tr><th>Placas</th><th>Alumno</th><th>Código</th><th>Vehículo</th><th>Entró</th></tr></thead><tbody id="dentro"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- Solicitudes pendientes -->
+    <section id="p-solicitudes" class="oculto">
+      <p class="tenue">Revisa que los documentos sean legibles y que coincidan con los datos capturados antes de aprobar.</p>
+      <div id="lista-pend" class="rejilla col-3"></div>
+    </section>
+
+    <!-- Alumnos -->
+    <section id="p-alumnos" class="oculto">
+      <div class="tarjeta">
+        <div class="titulo-seccion">
+          <h2>Alumnos registrados</h2>
+          <div style="display:flex; gap:8px; flex-wrap:wrap">
+            <input id="buscar-alumno" placeholder="Buscar nombre, código o placas" style="width:260px">
+            <select id="filtro-estado" style="width:auto">
+              <option value="">Todos</option><option value="aprobado">Aprobados</option><option value="pendiente">En revisión</option>
+              <option value="rechazado">Rechazados</option><option value="suspendido">Suspendidos</option>
+            </select>
+          </div>
+        </div>
+        <div class="tabla-envoltura"><table><thead><tr><th>Folio</th><th>Alumno</th><th>Código</th><th>Placas</th><th>Vehículo</th><th>Estado</th><th>Ubicación</th></tr></thead><tbody id="tabla-alumnos"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- Bitácora -->
+    <section id="p-bitacora" class="oculto">
+      <div class="tarjeta">
+        <form id="filtros" class="rejilla" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items:end">
+          <div class="campo" style="margin:0"><label for="desde">Desde</label><input type="date" id="desde"></div>
+          <div class="campo" style="margin:0"><label for="hasta">Hasta</label><input type="date" id="hasta"></div>
+          <div class="campo" style="margin:0"><label for="tipo">Movimiento</label><select id="tipo"><option value="">Todos</option><option value="entrada">Entradas</option><option value="salida">Salidas</option><option value="denegado">Denegados</option></select></div>
+          <div class="campo" style="margin:0"><label for="q">Buscar</label><input id="q" placeholder="Placas, alumno, guardia"></div>
+          <div style="display:flex; gap:8px"><button class="boton">Filtrar</button><button type="button" class="boton fantasma" id="exportar" title="Descargar para Excel">CSV</button></div>
+        </form>
+      </div>
+      <div class="tarjeta">
+        <div class="titulo-seccion"><h2>Bitácora de accesos</h2><span class="tenue" id="total-bitacora"></span></div>
+        <div class="tabla-envoltura"><table><thead><tr><th>Fecha y hora</th><th>Movimiento</th><th>Placas</th><th>Alumno</th><th>Código</th><th>Guardia</th><th>Nota</th></tr></thead><tbody id="tabla-bitacora"></tbody></table></div>
+      </div>
+    </section>
+    <!-- Alertas -->
+    <section id="p-alertas" class="oculto">
+      <div id="zona-alertas"></div>
+      <div class="tarjeta" style="margin-bottom:16px" id="tarjeta-reactivaciones">
+        <div class="titulo-seccion"><h2>🔒 Accesos bloqueados por salida no registrada</h2><span class="tenue" style="font-size:13px">Reactiva solo después de hablar en persona con el alumno.</span></div>
+        <div id="lista-reactivaciones"></div>
+      </div>
+      <div class="rejilla lado">
+        <div class="tarjeta">
+          <h2>Verificación de permanencia</h2>
+          <p class="tenue">Cuando un vehículo lleva este tiempo dentro, el alumno recibe la pregunta <b>"Alerta de robo posible: ¿Sigues en el CUT?"</b>. Si responde que no, se activa la alarma en la caseta y aquí.</p>
+          <form id="form-config" class="config-umbral">
+            <div class="campo"><label for="umbral-h">Horas</label><input type="number" id="umbral-h" min="0" max="24" style="width:90px"></div>
+            <div class="campo"><label for="umbral-m">Minutos</label><input type="number" id="umbral-m" min="0" max="59" style="width:90px"></div>
+            <button class="boton">Guardar</button>
+            <button type="button" class="boton fantasma" data-umbral="360">6 horas</button>
+            <button type="button" class="boton fantasma" data-umbral="1" title="Para presentar el prototipo sin esperar">1 min (demostración)</button>
+          </form>
+          <p class="tenue" style="font-size:13px; margin-top:10px" id="umbral-actual"></p>
+        </div>
+        <div class="tarjeta" id="espera-respuesta">
+          <h2>Esperando respuesta del alumno</h2>
+          <div class="tabla-envoltura"><table><tbody id="tabla-pendientes"></tbody></table></div>
+        </div>
+      </div>
+      <div class="tarjeta" style="margin-top:16px">
+        <h2>Casos de reactivación resueltos</h2>
+        <div class="tabla-envoltura"><table><thead><tr><th>Resuelto</th><th>Placas</th><th>Alumno</th><th>Decisión</th><th>Por</th><th>Comentario</th></tr></thead><tbody id="tabla-reactivaciones"></tbody></table></div>
+      </div>
+      <div class="tarjeta" style="margin-top:16px">
+        <h2>Historial de verificaciones y alertas</h2>
+        <div class="tabla-envoltura"><table><thead><tr><th>Preguntado</th><th>Placas</th><th>Alumno</th><th>Tiempo dentro</th><th>Respuesta</th><th>Estado</th><th>Atendió</th><th>Resultado</th></tr></thead><tbody id="tabla-alertas"></tbody></table></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal oculto" id="modal"><div class="caja"><button class="cerrar" onclick="cerrarModal()" aria-label="Cerrar">×</button><div id="modal-contenido"></div></div></div>
+
+  <script src="/js/comun.js"></script>
+  <script src="/js/alertas.js"></script>
+  <script>
+    /* ── Pestañas ── */
+    const cargadores = { resumen: cargarResumen, solicitudes: cargarSolicitudes, alumnos: cargarAlumnos, bitacora: cargarBitacora, alertas: cargarAlertas };
+    let pestana = 'resumen';
+    document.querySelectorAll('.pestanas button').forEach((b) => b.addEventListener('click', () => {
+      pestana = b.dataset.p;
+      document.querySelectorAll('.pestanas button').forEach((x) => x.classList.toggle('activa', x === b));
+      document.querySelectorAll('main > section').forEach((s) => s.classList.toggle('oculto', s.id !== `p-${pestana}`));
+      cargadores[pestana]();
+      pintarBanda();
+    }));
+
+    /* ── Resumen ── */
+    async function cargarResumen() {
+      const r = await api('/api/admin/resumen');
+      actualizarContador(r.pendientes);
+      document.getElementById('kpis').innerHTML = `
+        <div class="kpi"><div class="valor">${r.dentroAhora}</div><div class="etiqueta">Vehículos dentro ahora</div></div>
+        <div class="kpi"><div class="valor">${r.entradasHoy}</div><div class="etiqueta">Entradas hoy</div></div>
+        <div class="kpi ${r.denegadosHoy ? 'peligro' : ''}"><div class="valor">${r.denegadosHoy}</div><div class="etiqueta">Accesos denegados hoy</div></div>
+        <div class="kpi"><div class="valor">${r.aprobados}</div><div class="etiqueta">Alumnos con pase activo</div></div>
+        <div class="kpi ${r.pendientes ? 'alerta' : ''}"><div class="valor">${r.pendientes}</div><div class="etiqueta">Solicitudes por revisar</div></div>
+        <div class="kpi ${r.alertasActivas ? 'peligro alerta' : ''}"><div class="valor">${r.alertasActivas}</div><div class="etiqueta">Alertas de robo activas</div></div>`;
+      const max = Math.max(1, ...r.porHora.map((h) => Math.max(h.entradas, h.salidas)));
+      document.getElementById('barras').innerHTML = r.porHora.map((h) => `
+        <div class="b" title="${h.hora}:00 · ${h.entradas} entradas, ${h.salidas} salidas" style="flex-direction:row; align-items:flex-end; gap:1px">
+          <i style="height:${(h.entradas / max) * 100}%; flex:1"></i><i class="s" style="height:${(h.salidas / max) * 100}%; flex:1"></i>
+        </div>`).join('');
+      document.getElementById('ejes').innerHTML = r.porHora.map((h) => `<span>${h.hora % 3 === 0 ? h.hora : ''}</span>`).join('');
+      document.getElementById('denegados').innerHTML = r.denegados.length
+        ? r.denegados.map((d) => `<tr><td style="white-space:nowrap">${fechaLarga(d.fecha_hora)}</td><td>${placa(d.placas)}<br><span class="tenue" style="font-size:12px">${esc(d.nota)}</span></td></tr>`).join('')
+        : '<tr><td class="vacio">Sin intentos denegados.</td></tr>';
+      document.getElementById('dentro').innerHTML = r.dentro.length
+        ? r.dentro.map((d) => `<tr class="clic" data-id="${d.id}"><td>${placa(d.placas)}</td><td>${esc(d.nombre)}</td><td class="mono">${esc(d.codigo)}</td><td>${esc(ETIQUETAS[d.vehiculo_tipo])} · ${esc(d.color)}</td><td>${fechaLarga(d.desde)}</td></tr>`).join('')
+        : '<tr><td colspan="5" class="vacio">No hay vehículos dentro.</td></tr>';
+    }
+    function actualizarContador(n) {
+      const c = document.getElementById('cont-pend');
+      c.textContent = n; c.classList.toggle('oculto', !n);
+    }
+
+    /* ── Solicitudes ── */
+    async function cargarSolicitudes() {
+      const lista = await api('/api/admin/usuarios?estado=pendiente');
+      actualizarContador(lista.length);
+      document.getElementById('lista-pend').innerHTML = lista.length
+        ? lista.map((a) => `
+          <div class="tarjeta" style="margin:0">
+            <div class="foto-vehiculo" style="aspect-ratio:16/9">${a.foto_vehiculo ? `<img src="/archivos/${encodeURIComponent(a.foto_vehiculo)}" alt="">` : ''}</div>
+            <div class="titulo-seccion" style="margin-bottom:4px"><h3 style="margin:0">${esc(a.nombre)}</h3>${placa(a.placas)}</div>
+            <p class="tenue" style="font-size:13px">${esc(a.codigo)} · ${esc(a.carrera)}<br>Registrado: ${fechaLarga(a.creado)}</p>
+            <button class="boton ancho" data-id="${a.id}">Revisar documentos</button>
+          </div>`).join('')
+        : '<div class="tarjeta vacio" style="grid-column:1/-1">🎉 No hay solicitudes pendientes.</div>';
+    }
+
+    /* ── Alumnos ── */
+    async function cargarAlumnos() {
+      const q = encodeURIComponent(document.getElementById('buscar-alumno').value);
+      const estado = document.getElementById('filtro-estado').value;
+      const lista = await api(`/api/admin/usuarios?q=${q}${estado ? `&estado=${estado}` : ''}`);
+      document.getElementById('tabla-alumnos').innerHTML = lista.length
+        ? lista.map((a) => `<tr class="clic" data-id="${a.id}"><td class="mono">${esc(a.folio)}</td><td>${esc(a.nombre)}</td><td class="mono">${esc(a.codigo)}</td>
+            <td>${placa(a.placas)}</td><td>${esc(ETIQUETAS[a.vehiculo_tipo])} · ${esc(a.color)}</td><td>${insignia(a.estado)}</td><td>${insignia(a.dentro ? 'dentro' : 'fuera')}</td></tr>`).join('')
+        : '<tr><td colspan="7" class="vacio">No se encontraron alumnos.</td></tr>';
+    }
+    let esperaBusqueda;
+    document.getElementById('buscar-alumno').addEventListener('input', () => { clearTimeout(esperaBusqueda); esperaBusqueda = setTimeout(cargarAlumnos, 250); });
+    document.getElementById('filtro-estado').addEventListener('change', cargarAlumnos);
+
+    /* ── Bitácora ── */
+    function parametrosBitacora() {
+      const p = new URLSearchParams();
+      for (const id of ['desde', 'hasta', 'tipo', 'q']) { const v = document.getElementById(id).value; if (v) p.set(id, v); }
+      return p.toString();
+    }
+    async function cargarBitacora() {
+      const filas = await api(`/api/admin/registros?${parametrosBitacora()}`);
+      document.getElementById('total-bitacora').textContent = `${filas.length} movimiento${filas.length === 1 ? '' : 's'}`;
+      document.getElementById('tabla-bitacora').innerHTML = filas.length
+        ? filas.map((r) => `<tr><td style="white-space:nowrap">${fechaLarga(r.fecha_hora)}</td><td>${insignia(r.tipo)}</td><td>${placa(r.placas)}</td>
+            <td>${esc(r.nombre)}</td><td class="mono">${esc(r.codigo)}</td><td>${esc(r.guardia)}</td><td class="tenue" style="font-size:13px">${esc(r.nota)}</td></tr>`).join('')
+        : '<tr><td colspan="7" class="vacio">No hay movimientos con esos filtros.</td></tr>';
+    }
+    document.getElementById('filtros').addEventListener('submit', (e) => { e.preventDefault(); cargarBitacora(); });
+    document.getElementById('exportar').addEventListener('click', () => { location.href = `/api/admin/registros.csv?${parametrosBitacora()}`; });
+    document.getElementById('desde').value = document.getElementById('hasta').value = new Date().toLocaleDateString('en-CA');
+
+    /* ── Detalle del alumno ── */
+    document.addEventListener('click', (e) => {
+      const fila = e.target.closest('[data-id]');
+      if (fila && !e.target.closest('.modal')) abrirAlumno(fila.dataset.id);
+    });
+    function cerrarModal() { document.getElementById('modal').classList.add('oculto'); }
+    document.getElementById('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') cerrarModal(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarModal(); });
+
+    async function abrirAlumno(id) {
+      const { alumno: a, historial } = await api(`/api/admin/usuarios/${id}`);
+      const botones = {
+        pendiente: `<button class="boton verde" data-estado="aprobado">Aprobar y activar pase</button><button class="boton rojo" data-estado="rechazado">Rechazar</button>`,
+        aprobado: `<button class="boton rojo" data-estado="suspendido">Suspender acceso</button>`,
+        rechazado: `<button class="boton verde" data-estado="aprobado">Aprobar</button>`,
+        suspendido: `<button class="boton verde" data-estado="aprobado">Reactivar acceso</button>`,
+      }[a.estado];
+      document.getElementById('modal-contenido').innerHTML = `
+        <div class="titulo-seccion" style="padding-right:40px"><div><h2 style="margin:0">${esc(a.nombre)}</h2><span class="tenue mono">${esc(a.folio)}</span></div>${insignia(a.estado)}</div>
+        ${a.motivo ? `<div class="aviso error"><b>Motivo:</b> ${esc(a.motivo)}</div>` : ''}
+        <div class="rejilla col-2" style="margin-bottom:16px">
+          <dl class="datos">
+            <dt>Código</dt><dd class="mono">${esc(a.codigo)}</dd><dt>Carrera</dt><dd>${esc(a.carrera)}</dd>
+            <dt>Edad</dt><dd>${esc(a.edad ?? '—')}</dd><dt>Correo</dt><dd>${esc(a.correo)}</dd><dt>Teléfono</dt><dd>${esc(a.telefono || '—')}</dd>
+          </dl>
+          <dl class="datos">
+            <dt>Placas</dt><dd>${placa(a.placas)}</dd><dt>Vehículo</dt><dd>${esc(ETIQUETAS[a.vehiculo_tipo])}</dd>
+            <dt>Marca / modelo</dt><dd>${esc(a.marca)} ${esc(a.modelo || '')}</dd><dt>Color</dt><dd>${esc(a.color)}</dd>
+            <dt>Ubicación</dt><dd>${insignia(a.dentro ? 'dentro' : 'fuera')}</dd>
+          </dl>
+        </div>
+        <h3>Documentos</h3>${documentos(a)}
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:20px" id="acciones-alumno">
+          ${botones}
+          ${a.dentro ? '<button class="boton fantasma" id="corregir">Corregir: marcar salida</button>' : ''}
+        </div>
+        <h3 style="margin-top:22px">Últimos movimientos</h3>
+        <div class="tabla-envoltura"><table><tbody>${historial.length
+          ? historial.map((r) => `<tr><td>${fechaLarga(r.fecha_hora)}</td><td>${insignia(r.tipo)}</td><td class="tenue">${esc(r.guardia)}</td><td class="tenue" style="font-size:13px">${esc(r.nota)}</td></tr>`).join('')
+          : '<tr><td class="vacio">Sin movimientos.</td></tr>'}</tbody></table></div>`;
+      document.getElementById('modal').classList.remove('oculto');
+
+      document.querySelectorAll('#acciones-alumno [data-estado]').forEach((b) => b.addEventListener('click', async () => {
+        const estado = b.dataset.estado;
+        let motivo = '';
+        if (estado !== 'aprobado') {
+          motivo = prompt(estado === 'rechazado' ? '¿Por qué se rechaza? (el alumno verá este mensaje)' : '¿Por qué se suspende el acceso?');
+          if (!motivo) return;
+        }
+        try {
+          await api(`/api/admin/usuarios/${a.id}/estado`, { body: { estado, motivo } });
+          aviso(estado === 'aprobado' ? 'Alumno aprobado. Ya puede generar su pase QR.' : 'Estado actualizado.', 'ok');
+          cerrarModal();
+          cargadores[pestana]();
+          if (pestana !== 'resumen') api('/api/admin/resumen').then((r) => actualizarContador(r.pendientes));
+        } catch (err) { aviso(err.message, 'error'); }
+      }));
+      const corregir = document.getElementById('corregir');
+      if (corregir) corregir.addEventListener('click', async () => {
+        if (!confirm('¿Registrar la salida de este vehículo manualmente? Úsalo solo si salió sin escanear.')) return;
+        try {
+          await api(`/api/admin/usuarios/${a.id}/corregir-salida`, { method: 'POST' });
+          aviso('Salida corregida.', 'ok'); cerrarModal(); cargadores[pestana]();
+        } catch (err) { aviso(err.message, 'error'); }
+      });
+    }
+
+    /* ── Alertas ── */
+    let numAlertas = 0;
+    let numReactivaciones = null; // null hasta la primera consulta, para no avisar de casos viejos
+    function pintarBanda() {
+      const banda = document.getElementById('banda-alerta');
+      banda.classList.toggle('oculto', !(numAlertas + numReactivaciones) || pestana === 'alertas');
+      banda.style.background = numAlertas ? '' : 'var(--tinta)';
+      const partes = [];
+      if (numAlertas) partes.push(`🚨 ${numAlertas} alerta${numAlertas === 1 ? '' : 's'} de posible robo sin atender`);
+      if (numReactivaciones) partes.push(`🔒 ${numReactivaciones} acceso${numReactivaciones === 1 ? '' : 's'} bloqueado${numReactivaciones === 1 ? '' : 's'} por salida no registrada`);
+      document.getElementById('banda-texto').textContent = partes.join(' · ');
+    }
+    document.getElementById('ver-alertas').addEventListener('click', () => document.querySelector('[data-p=alertas]').click());
+
+    function pintarUmbral(min) {
+      document.getElementById('umbral-h').value = Math.floor(min / 60);
+      document.getElementById('umbral-m').value = min % 60;
+      document.getElementById('umbral-actual').textContent = `Actualmente se pregunta cuando el vehículo cumple ${duracion(min)} dentro, y de nuevo cada ${duracion(min)} si el alumno responde que sí.`;
+    }
+    async function guardarUmbral(min) {
+      try {
+        const r = await api('/api/admin/config', { body: { umbralMinutos: min } });
+        pintarUmbral(r.umbralMinutos);
+        aviso(`Ahora se verificará a las ${duracion(r.umbralMinutos)} de la entrada.`, 'ok');
+      } catch (err) { aviso(err.message, 'error'); }
+    }
+    document.getElementById('form-config').addEventListener('submit', (e) => {
+      e.preventDefault();
+      guardarUmbral(Number(document.getElementById('umbral-h').value || 0) * 60 + Number(document.getElementById('umbral-m').value || 0));
+    });
+    document.querySelectorAll('[data-umbral]').forEach((b) => b.addEventListener('click', () => guardarUmbral(Number(b.dataset.umbral))));
+
+    async function cargarAlertas() {
+      const [lista, config] = await Promise.all([api('/api/admin/alertas'), api('/api/admin/config')]);
+      pintarUmbral(config.umbralMinutos);
+      const pend = lista.filter((a) => a.estado === 'pendiente');
+      document.getElementById('tabla-pendientes').innerHTML = pend.length
+        ? pend.map((a) => `<tr><td>${placa(a.placas)}</td><td>${esc(a.nombre)}</td><td>${a.sinRespuesta ? '<span class="insignia i-pendiente">Sin respuesta</span>' : ''} <span class="tenue">hace ${duracion(a.minutosEsperando)}</span></td></tr>`).join('')
+        : '<tr><td class="vacio">Nadie tiene una verificación pendiente.</td></tr>';
+      pintarReactivaciones(await api('/api/admin/aclaraciones'));
+      const estados = { pendiente: 'Esperando', confirmada: 'Sigue en el CUT', activa: 'ALERTA ACTIVA', atendida: 'Atendida', cerrada: 'Salió normal', salida_reportada: 'Salió sin registrar' };
+      document.getElementById('tabla-alertas').innerHTML = lista.length
+        ? lista.map((a) => `<tr class="clic" data-id="${a.usuario_id}">
+            <td style="white-space:nowrap">${fechaLarga(a.creada)}</td><td>${placa(a.placas)}</td><td>${esc(a.nombre)}</td>
+            <td>${duracion(a.minutosDentro - a.minutosEsperando)}</td>
+            <td>${{ si: '✅ Sí', no: '❌ No', salio: '🔒 Salió sin registrar' }[a.respuesta] || '<span class="tenue">—</span>'}</td>
+            <td><span class="insignia i-${a.estado}">${estados[a.estado]}</span></td>
+            <td>${esc(a.atendida_por || '')}</td>
+            <td style="font-size:13px">${esc(a.resolucionTexto || a.nota || '')}${a.resolucionTexto && a.nota ? `<br><span class="tenue">${esc(a.nota)}</span>` : ''}</td></tr>`).join('')
+        : '<tr><td colspan="8" class="vacio">Todavía no hay verificaciones.</td></tr>';
+    }
+
+    /* ── Reactivación de accesos bloqueados ── */
+    const TEXTOS = {
+      acceso: { principal: 'Caseta principal', otro: 'Otro acceso vehicular', no_recuerdo: 'No recuerda' },
+      conductor: { yo: 'Él/ella', otra: 'Otra persona' },
+      guardia_presente: { si: 'Sí', no: 'No', no_recuerdo: 'No recuerda' },
+      razon: { sin_guardia: 'No había guardia', no_pidio: 'El guardia no le pidió el QR', prisa: 'Tenía prisa', celular: 'Celular sin batería o internet', otro: 'Otro motivo' },
+      en_poder: { si: 'Sí', no: 'NO' },
+    };
+    function pintarReactivaciones({ abiertas, cerradas }) {
+      document.getElementById('lista-reactivaciones').innerHTML = abiertas.length ? abiertas.map((c) => {
+        const r = c.respuestas;
+        const urgente = r && r.en_poder === 'no';
+        return `
+        <div class="caso ${urgente ? 'urgente' : ''}">
+          <div class="titulo-seccion" style="margin-bottom:8px">
+            <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap">${placa(c.placas)} <b>${esc(c.nombre)}</b> <span class="tenue mono">${esc(c.codigo)}</span></div>
+            <span class="insignia i-${c.estado === 'pendiente' ? 'pendiente' : 'sin_formulario'}">${c.estado === 'pendiente' ? 'Formulario recibido' : 'Esperando formulario'}</span>
+          </div>
+          <p class="tenue" style="font-size:13px">Bloqueado el ${fechaLarga(c.creada)} · ${c.origen === 'alumno' ? 'Lo reportó el propio alumno' : 'Detectado por la caseta'} · Tel. ${esc((r && r.telefono) || c.telefono || '—')}</p>
+          ${urgente ? '<div class="aviso error" style="font-size:14px"><b>El alumno indica que su vehículo NO está en su poder.</b> Verifica si se trata de un robo.</div>' : ''}
+          ${r ? `<dl class="respuestas">
+            <dt>1. Salió</dt><dd>${fechaLarga(r.fecha_salida.replace('T', ' ') + ':00')}</dd>
+            <dt>2. Acceso</dt><dd>${esc(TEXTOS.acceso[r.acceso])}</dd>
+            <dt>3. Manejaba</dt><dd>${esc(TEXTOS.conductor[r.conductor])}${r.conductor === 'otra' ? `: ${esc(r.conductor_nombre)}` : ''}</dd>
+            <dt>4. ¿Había guardia?</dt><dd>${esc(TEXTOS.guardia_presente[r.guardia_presente])}</dd>
+            <dt>5. Motivo</dt><dd>${esc(TEXTOS.razon[r.razon])}</dd>
+            <dt>6. ¿Tiene su vehículo?</dt><dd>${esc(TEXTOS.en_poder[r.en_poder])}</dd>
+            <dt>8. Lo que pasó</dt><dd style="font-weight:500">${esc(r.descripcion)}</dd>
+          </dl>` : '<p class="tenue">El alumno todavía no llena el formulario. Puedes resolver el caso si ya habló contigo en persona.</p>'}
+          <div class="campo" style="margin:14px 0 10px"><label for="com-${c.id}">Comentarios de la plática con el alumno</label>
+            <textarea id="com-${c.id}" rows="2" placeholder="Ej. Se presentó con su credencial; explicó que no había guardia. Se le recordó el reglamento."></textarea></div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap">
+            <button class="boton verde" data-reactivar="${c.id}" data-decision="aprobar">Reactivar acceso</button>
+            <button class="boton rojo" data-reactivar="${c.id}" data-decision="rechazar">Rechazar</button>
+            <button class="boton fantasma" data-id="${c.usuario_id}">Ver ficha del alumno</button>
+          </div>
+        </div>`;
+      }).join('') : '<p class="vacio">No hay accesos bloqueados.</p>';
+      document.getElementById('tabla-reactivaciones').innerHTML = cerradas.length
+        ? cerradas.map((c) => `<tr><td style="white-space:nowrap">${fechaLarga(c.revisada_en)}</td><td>${placa(c.placas)}</td><td>${esc(c.nombre)}</td>
+            <td><span class="insignia i-${c.estado}">${c.estado === 'aprobada' ? 'Reactivado' : 'Rechazado'}</span></td><td>${esc(c.revisada_por)}</td><td style="font-size:13px">${esc(c.comentario)}</td></tr>`).join('')
+        : '<tr><td colspan="6" class="vacio">Sin casos resueltos.</td></tr>';
+    }
+    document.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-reactivar]');
+      if (!b) return;
+      const comentario = document.getElementById(`com-${b.dataset.reactivar}`).value;
+      if (b.dataset.decision === 'rechazar' && !confirm('¿Rechazar la reactivación? El alumno seguirá sin acceso.')) return;
+      try {
+        await api(`/api/admin/aclaraciones/${b.dataset.reactivar}`, { body: { decision: b.dataset.decision, comentario } });
+        aviso(b.dataset.decision === 'aprobar' ? 'Acceso reactivado. El alumno ya puede generar su QR.' : 'Reactivación rechazada.', 'ok');
+        cargarAlertas();
+        Alertas.revisar();
+      } catch (err) { aviso(err.message, 'error'); }
+    });
+
+    exigirSesion('admin').then((yo) => {
+      if (!yo) return;
+      Alertas.iniciar(document.getElementById('zona-alertas'), (n, r) => {
+        const cambio = n !== numAlertas || r.reactivaciones !== numReactivaciones;
+        if (numReactivaciones !== null && r.reactivaciones > numReactivaciones) aviso('🔒 Nuevo acceso bloqueado por salida no registrada.', 'error');
+        numAlertas = n;
+        numReactivaciones = r.reactivaciones;
+        const total = n + r.reactivaciones;
+        const c = document.getElementById('cont-alertas');
+        c.textContent = total; c.classList.toggle('oculto', !total);
+        pintarBanda();
+        if (cambio && pestana === 'alertas') cargarAlertas();
+      });
+      window.alAtenderAlerta = () => cargadores[pestana]();
+      cargarResumen();
+      setInterval(() => { if (pestana === 'resumen') cargarResumen().catch(() => {}); }, 20000);
+    });
+  </script>
+</body>
+</html>

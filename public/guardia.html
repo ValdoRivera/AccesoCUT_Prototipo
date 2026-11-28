@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AccesoCUT · Caseta</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@700;800&display=swap">
+  <link rel="stylesheet" href="/css/estilos.css">
+  <link rel="icon" href="/icono.svg">
+</head>
+<body>
+  <header class="barra">
+    <a class="marca" href="/guardia.html"><span class="marca-icono">P</span><span>AccesoCUT<small>Caseta de vigilancia</small></span></a>
+    <span class="espacio"></span>
+    <div class="quien" id="quien"></div>
+    <button class="boton fantasma" onclick="salir()">Salir</button>
+  </header>
+
+  <main class="contenedor">
+    <section id="zona-alertas" aria-live="assertive"></section>
+    <div class="titulo-seccion">
+      <h1 style="margin:0">Control de acceso</h1>
+      <div class="turno">Turno de: <b id="turno-nombre">—</b> <button class="boton fantasma chico" onclick="pedirTurno()">Cambiar</button></div>
+    </div>
+
+    <div class="rejilla lado">
+      <section class="tarjeta">
+        <div class="titulo-seccion">
+          <h2>Escáner</h2>
+          <button class="boton chico" id="btn-camara">Encender cámara</button>
+        </div>
+        <div class="lector" id="lector-caja">
+          <div id="lector-video"></div>
+          <div id="lector-msg" style="position:absolute; padding:20px">📷<br>Enciende la cámara y apunta al código QR del alumno.</div>
+        </div>
+        <details style="margin-top:14px">
+          <summary style="cursor:pointer; font-weight:650">¿Sin cámara? Otras formas de leer el código</summary>
+          <div style="margin-top:12px">
+            <div class="campo">
+              <label for="foto-qr">Leer desde una foto del QR</label>
+              <input type="file" id="foto-qr" accept="image/*">
+            </div>
+            <form id="form-manual" class="campo">
+              <label for="manual">Pegar el contenido del QR (lector USB o pruebas)</label>
+              <div style="display:flex; gap:8px"><input id="manual" placeholder="CUTQR|…" autocomplete="off"><button class="boton">Validar</button></div>
+            </form>
+          </div>
+        </details>
+      </section>
+
+      <section class="tarjeta resultado espera" id="resultado">
+        <div><div style="font-size:44px">⏳</div><h2>Esperando escaneo</h2><p>Aquí aparecerán los datos del alumno y su vehículo.</p></div>
+      </section>
+    </div>
+
+    <div class="rejilla col-2" style="margin-top:16px">
+      <section class="tarjeta">
+        <div class="titulo-seccion"><h2>Vehículos dentro ahora</h2><span class="insignia i-dentro" id="total-dentro">0</span></div>
+        <div class="tabla-envoltura"><table><thead><tr><th>Placas</th><th>Alumno</th><th>Vehículo</th><th>Desde</th></tr></thead><tbody id="dentro"></tbody></table></div>
+      </section>
+      <section class="tarjeta">
+        <h2>Movimientos de hoy</h2>
+        <div class="tabla-envoltura"><table><thead><tr><th>Hora</th><th>Movimiento</th><th>Placas</th><th>Alumno</th></tr></thead><tbody id="recientes"></tbody></table></div>
+      </section>
+    </div>
+  </main>
+
+  <div class="modal oculto" id="modal-turno">
+    <form class="caja chica" id="form-turno">
+      <h2>Iniciar turno</h2>
+      <p class="tenue">Tu nombre quedará en cada entrada y salida que registres, para saber quién atendió cada movimiento.</p>
+      <div class="campo"><label for="nombre-guardia">Nombre del guardia</label><input id="nombre-guardia" required minlength="3" autocomplete="name"></div>
+      <button class="boton ancho">Comenzar turno</button>
+    </form>
+  </div>
+
+  <script src="/vendor/html5-qrcode.min.js"></script>
+  <script src="/js/comun.js"></script>
+  <script src="/js/alertas.js"></script>
+  <script>
+    const resultado = document.getElementById('resultado');
+    let ocupado = false;          // mientras se revisa a un alumno no se aceptan más lecturas
+    let ultimoTexto = '';
+    let ultimoMomento = 0;
+    let lector = null;
+
+    /* ── Turno ── */
+    function pedirTurno() {
+      document.getElementById('modal-turno').classList.remove('oculto');
+      document.getElementById('nombre-guardia').focus();
+    }
+    document.getElementById('form-turno').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const r = await api('/api/guardia/turno', { body: { nombre: document.getElementById('nombre-guardia').value } });
+        document.getElementById('turno-nombre').textContent = r.turno;
+        document.getElementById('modal-turno').classList.add('oculto');
+      } catch (err) { aviso(err.message, 'error'); }
+    });
+
+    /* ── Sonidos de confirmación ── */
+    let audio;
+    function pitido(ok) {
+      try {
+        audio = audio || new AudioContext();
+        const o = audio.createOscillator(); const g = audio.createGain();
+        o.frequency.value = ok ? 880 : 220; o.type = ok ? 'sine' : 'square';
+        g.gain.setValueAtTime(0.15, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + (ok ? 0.18 : 0.5));
+        o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + (ok ? 0.18 : 0.5));
+      } catch { /* sin audio */ }
+    }
+
+    /* ── Cámara ── */
+    const btnCamara = document.getElementById('btn-camara');
+    btnCamara.addEventListener('click', async () => {
+      if (lector && lector.isScanning) {
+        await lector.stop();
+        btnCamara.textContent = 'Encender cámara';
+        document.getElementById('lector-msg').classList.remove('oculto');
+        return;
+      }
+      if (!window.isSecureContext) {
+        aviso('La cámara solo funciona en http://localhost o con HTTPS. Usa “leer desde una foto”.', 'error');
+        return;
+      }
+      lector = lector || new Html5Qrcode('lector-video', { verbose: false });
+      const config = { fps: 10, qrbox: (w, h) => { const t = Math.floor(Math.min(w, h) * 0.7); return { width: t, height: t }; } };
+      try {
+        await lector.start({ facingMode: 'environment' }, config, alLeer);
+      } catch {
+        try {
+          const camaras = await Html5Qrcode.getCameras();
+          if (!camaras.length) throw new Error();
+          await lector.start(camaras[camaras.length - 1].id, config, alLeer);
+        } catch {
+          aviso('No se pudo abrir la cámara. Revisa que el navegador tenga permiso.', 'error');
+          return;
+        }
+      }
+      btnCamara.textContent = 'Apagar cámara';
+      document.getElementById('lector-msg').classList.add('oculto');
+    });
+
+    function alLeer(textoQR) {
+      if (ocupado) return;
+      if (textoQR === ultimoTexto && Date.now() - ultimoMomento < 4000) return;
+      ultimoTexto = textoQR; ultimoMomento = Date.now();
+      validar(textoQR);
+    }
+
+    document.getElementById('foto-qr').addEventListener('change', async (e) => {
+      const archivo = e.target.files[0];
+      if (!archivo) return;
+      if (lector && lector.isScanning) { aviso('Apaga la cámara para leer desde una foto.', 'error'); return; }
+      try {
+        const lectorFoto = new Html5Qrcode('lector-video', { verbose: false });
+        const texto = await lectorFoto.scanFile(archivo, false);
+        lectorFoto.clear();
+        validar(texto);
+      } catch { aviso('No se encontró un código QR en la imagen.', 'error'); }
+      e.target.value = '';
+    });
+
+    document.getElementById('form-manual').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const campo = document.getElementById('manual');
+      if (campo.value.trim()) validar(campo.value.trim());
+      campo.value = '';
+    });
+
+    /* ── Registro automático (mejora tras la prueba piloto) ──
+     * Si el código es válido y no hay nada que revisar aparte, el movimiento se registra
+     * solo a los 3 segundos; el guardia puede adelantarlo o detenerlo. */
+    const SEGUNDOS_AUTO = 3;
+    let autoTimer = null;
+    function cancelarAuto(motivo) {
+      if (!autoTimer) return;
+      clearInterval(autoTimer);
+      autoTimer = null;
+      const caja = document.getElementById('auto-caja');
+      if (caja) caja.innerHTML = `<span class="tenue">${esc(motivo || 'Registro automático detenido. Registra con el botón cuando termines de revisar.')}</span>`;
+      const b = document.getElementById('btn-registrar');
+      if (b && b.dataset.texto) b.textContent = b.dataset.texto;
+    }
+    function iniciarAuto(accion) {
+      const inicio = Date.now();
+      const total = SEGUNDOS_AUTO * 1000;
+      const barra = document.getElementById('auto-barra');
+      const boton = document.getElementById('btn-registrar');
+      autoTimer = setInterval(() => {
+        const pasado = Date.now() - inicio;
+        if (barra) barra.style.width = `${Math.min(100, (pasado / total) * 100)}%`;
+        if (boton) boton.textContent = `${boton.dataset.texto} · se registra en ${Math.max(1, Math.ceil((total - pasado) / 1000))} s`;
+        if (pasado >= total) { clearInterval(autoTimer); autoTimer = null; registrar(accion); }
+      }, 100);
+    }
+
+    /* ── Validación y registro ── */
+    async function validar(textoQR) {
+      ocupado = true;
+      resultado.classList.remove('espera');
+      resultado.innerHTML = '<p class="tenue">Validando código…</p>';
+      try {
+        const r = await api('/api/guardia/escanear', { body: { codigo: textoQR } });
+        pitido(!r.alerta);
+        mostrarAlumno(r.alumno, r.accion, r.alerta, r.entradaAbierta);
+      } catch (err) {
+        pitido(false);
+        mostrarDenegado(err.message);
+      }
+    }
+
+    function mostrarAlumno(a, accion, alerta, abierta) {
+      // Entrada sin salida desde otro día o hace más de 12 h: lo más probable es que salió sin registrar y ahora viene entrando
+      const sospechosa = abierta && (abierta.otroDia || abierta.horas >= 12);
+      const esEntrada = accion === 'entrada';
+      // Solo se registra solo cuando no hay nada extra que revisar: sin alerta de robo y sin una entrada sospechosa
+      const automatico = !alerta && !sospechosa;
+      resultado.innerHTML = `
+        <div class="veredicto ${alerta ? 'denegado' : 'permitido'}"><span>${alerta ? '⚠ VEHÍCULO CON ALERTA DE ROBO' : '✓ CÓDIGO VÁLIDO'}</span><span>${sospechosa ? '¿Entra o sale?' : esEntrada ? 'Viene a ENTRAR' : 'Viene a SALIR'}</span></div>
+        ${abierta ? `<div class="aviso ${sospechosa ? 'error' : 'info'}" style="font-size:14px">
+            ${sospechosa ? '<b>⚠ Posible salida no registrada.</b> ' : ''}Este vehículo tiene una entrada del <b>${fechaLarga(abierta.fecha)}</b> sin salida.
+            Si el alumno <b>viene ENTRANDO</b>, no registres la salida: usa el botón <b>"Viene entrando"</b>. Su acceso quedará bloqueado hasta que hable con administración.</div>` : ''}
+        ${alerta ? `<div class="aviso-escaneo">El dueño reportó a las ${hora(alerta.respondida)} que ya no está en el CUT. Verifica la identidad de quien conduce antes de permitir la salida y registra lo encontrado en la alerta de arriba.</div>` : ''}
+        <div class="ficha-guardia">
+          <div class="foto">${a.foto_vehiculo ? `<img src="/archivos/${encodeURIComponent(a.foto_vehiculo)}" alt="Foto del vehículo registrado">` : ''}</div>
+          <div>
+            <div style="margin-bottom:10px">${placa(a.placas, true)}</div>
+            <h2 style="margin-bottom:2px">${esc(a.nombre)}</h2>
+            <p class="tenue" style="margin-bottom:10px">${esc(a.carrera)}</p>
+            <dl class="datos">
+              <dt>Código</dt><dd class="mono">${esc(a.codigo)}</dd>
+              <dt>Vehículo</dt><dd>${esc(ETIQUETAS[a.vehiculo_tipo])} · ${esc(a.marca)} ${esc(a.modelo || '')}</dd>
+              <dt>Color</dt><dd>${esc(a.color)}</dd>
+              <dt>Folio</dt><dd class="mono">${esc(a.folio)}</dd>
+            </dl>
+          </div>
+        </div>
+        <div class="aviso atencion" style="margin:16px 0 0; font-size:13px">Compara la <b>foto</b>, las <b>placas</b> y el <b>color</b> con el vehículo que tienes enfrente antes de registrar.</div>
+        <div class="acciones">
+          <button class="boton grande ${esEntrada ? 'verde' : 'ambar'}" id="btn-registrar" data-texto="Registrar ${esEntrada ? 'ENTRADA' : 'SALIDA'}">Registrar ${esEntrada ? 'ENTRADA' : 'SALIDA'}</button>
+          <button class="boton fantasma" id="btn-rechazar" title="Los datos no coinciden con el vehículo">No coincide</button>
+        </div>
+        ${automatico ? `<div class="auto" id="auto-caja"><div class="auto-pista"><i id="auto-barra"></i></div>
+          <div class="auto-texto"><span>Si la foto, las placas y el color coinciden, no toques nada: se registra solo.</span>
+          <button class="boton fantasma chico" id="btn-detener">Detener</button></div></div>` : ''}
+        ${abierta ? `<button class="boton ${sospechosa ? 'rojo' : 'fantasma'} ancho" style="margin-top:10px" id="btn-sin-salida">Viene ENTRANDO: no registró su salida → bloquear acceso</button>` : ''}
+        <details style="margin-top:14px"><summary style="cursor:pointer; font-weight:650">Ver documentos</summary><div style="margin-top:10px">${documentos(a)}</div></details>
+        <button class="boton fantasma chico" style="margin-top:12px" onclick="limpiar()">Cancelar</button>`;
+      document.getElementById('btn-registrar').addEventListener('click', () => { cancelarAuto(' '); registrar(accion); });
+      const sinSalida = document.getElementById('btn-sin-salida');
+      if (sinSalida) sinSalida.addEventListener('click', () => { cancelarAuto(); abrirAsistente(a, abierta); });
+      document.getElementById('btn-rechazar').addEventListener('click', () => {
+        cancelarAuto();
+        const nota = prompt('¿Qué no coincide? (placas, color, persona…)', 'Los datos no coinciden con el vehículo');
+        if (nota !== null) registrar('denegado', nota);
+      });
+      const detener = document.getElementById('btn-detener');
+      if (detener) detener.addEventListener('click', () => cancelarAuto());
+      const docs = resultado.querySelector('details');
+      if (docs) docs.addEventListener('toggle', () => { if (docs.open) cancelarAuto('Registro automático detenido mientras revisas los documentos.'); });
+      if (automatico) iniciarAuto(accion);
+    }
+
+    /* ── Asistente de salida no registrada (mejora tras la prueba piloto) ── */
+    function abrirAsistente(a, abierta) {
+      let modal = document.getElementById('modal-asistente');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'modal-asistente';
+        modal.className = 'modal';
+        document.body.appendChild(modal);
+      }
+      const pasos = [
+        {
+          titulo: 'Corregir la bitácora',
+          texto: `El vehículo ${placa(a.placas)} de <b>${esc(a.nombre)}</b> tiene una entrada del <b>${fechaLarga(abierta.fecha)}</b> sin salida. Al terminar, el sistema registrará esa salida como <b>no registrada en caseta</b>.`,
+          check: 'Confirmo que el alumno viene ENTRANDO y que su salida anterior no se registró.',
+        },
+        {
+          titulo: 'Suspender el pase',
+          texto: 'El pase QR del alumno quedará suspendido y <b>hoy no podrá entrar</b> con su vehículo. Explícale que registrar la salida en caseta es obligatorio.',
+          check: 'Le expliqué al alumno por qué se bloquea su acceso.',
+        },
+        {
+          titulo: 'Indicar qué sigue',
+          texto: 'Pídele al alumno que:<ol style="margin:8px 0 0; padding-left:20px"><li>Abra AccesoCUT en su celular y llene el <b>formulario de aclaración</b>.</li><li>Acuda a <b>administración</b> con su credencial para reactivar su acceso.</li></ol>',
+          check: 'Le indiqué al alumno el formulario y que acuda a administración.',
+        },
+      ];
+      let paso = 0;
+      const pintarPaso = () => {
+        const p = pasos[paso];
+        modal.innerHTML = `
+          <div class="caja chica asistente">
+            <p class="asistente-etiqueta">Salida no registrada · Paso ${paso + 1} de ${pasos.length}</p>
+            <div class="asistente-progreso">${pasos.map((_, i) => `<i class="${i <= paso ? 'hecho' : ''}"></i>`).join('')}</div>
+            <h2>${p.titulo}</h2>
+            <p>${p.texto}</p>
+            <label class="opcion-res"><input type="checkbox" id="asistente-check"> <span>${p.check}</span></label>
+            <div class="asistente-botones">
+              <button type="button" class="boton fantasma" id="asistente-atras">${paso === 0 ? 'Cancelar' : 'Atrás'}</button>
+              <button type="button" class="boton ${paso === pasos.length - 1 ? 'rojo' : ''}" id="asistente-siguiente" disabled>${paso === pasos.length - 1 ? 'Bloquear acceso y terminar' : 'Siguiente'}</button>
+            </div>
+          </div>`;
+        const check = modal.querySelector('#asistente-check');
+        const siguiente = modal.querySelector('#asistente-siguiente');
+        check.addEventListener('change', () => { siguiente.disabled = !check.checked; });
+        modal.querySelector('#asistente-atras').onclick = () => {
+          if (paso === 0) { modal.classList.add('oculto'); return; }
+          paso -= 1; pintarPaso();
+        };
+        siguiente.onclick = async () => {
+          if (paso < pasos.length - 1) { paso += 1; pintarPaso(); return; }
+          siguiente.disabled = true;
+          try {
+            await api('/api/guardia/salida-no-registrada', { method: 'POST' });
+            modal.classList.add('oculto');
+            pitido(false);
+            mostrarDenegado('Acceso bloqueado por salida no registrada. El alumno debe llenar el formulario en su app y acudir a administración.');
+            cargarPanel();
+          } catch (err) { aviso(err.message, 'error'); siguiente.disabled = false; }
+        };
+      };
+      modal.classList.remove('oculto');
+      pintarPaso();
+    }
+
+    function mostrarDenegado(motivo) {
+      resultado.innerHTML = `
+        <div class="veredicto denegado"><span>✕ ACCESO DENEGADO</span></div>
+        <div style="text-align:center; padding:30px 10px">
+          <div style="font-size:52px">⛔</div>
+          <h2>${esc(motivo)}</h2>
+          <p class="tenue">No permitas el paso. Si el alumno insiste, pídele su credencial y avisa a administración.</p>
+          <button class="boton" onclick="limpiar()">Siguiente vehículo</button>
+        </div>`;
+      setTimeout(() => { ocupado = false; }, 1500);
+    }
+
+    async function registrar(tipo, nota) {
+      const boton = document.getElementById('btn-registrar');
+      if (boton) boton.disabled = true;
+      try {
+        await api('/api/guardia/registrar', { body: { tipo, nota } });
+        aviso(tipo === 'denegado' ? 'Rechazo registrado en la bitácora.' : `${tipo === 'entrada' ? 'Entrada' : 'Salida'} registrada.`, tipo === 'denegado' ? 'error' : 'ok');
+        limpiar();
+        cargarPanel();
+      } catch (err) {
+        aviso(err.message, 'error');
+        if (boton) boton.disabled = false;
+      }
+    }
+
+    function limpiar() {
+      cancelarAuto();
+      resultado.classList.add('espera');
+      resultado.innerHTML = '<div><div style="font-size:44px">⏳</div><h2>Esperando escaneo</h2><p>Aquí aparecerán los datos del alumno y su vehículo.</p></div>';
+      ocupado = false;
+    }
+
+    /* ── Tablas ── */
+    async function cargarPanel() {
+      try {
+        const { dentro, recientes } = await api('/api/guardia/panel');
+        document.getElementById('total-dentro').textContent = dentro.length;
+        document.getElementById('dentro').innerHTML = dentro.length
+          ? dentro.map((d) => `<tr><td>${placa(d.placas)}</td><td>${esc(d.nombre)}</td><td>${esc(d.color)} · ${esc(d.marca)}</td><td>${hora(d.desde)}</td></tr>`).join('')
+          : '<tr><td colspan="4" class="vacio">No hay vehículos registrados dentro.</td></tr>';
+        document.getElementById('recientes').innerHTML = recientes.length
+          ? recientes.map((r) => `<tr><td>${hora(r.fecha_hora)}</td><td>${insignia(r.tipo)}</td><td>${placa(r.placas)}</td><td>${esc(r.nombre)}</td></tr>`).join('')
+          : '<tr><td colspan="4" class="vacio">Sin movimientos hoy.</td></tr>';
+      } catch { /* se reintenta en el siguiente ciclo */ }
+    }
+
+    exigirSesion('guardia', 'admin').then((yo) => {
+      if (!yo) return;
+      if (yo.turno) document.getElementById('turno-nombre').textContent = yo.turno;
+      else pedirTurno();
+      Alertas.iniciar(document.getElementById('zona-alertas'));
+      window.alAtenderAlerta = cargarPanel;
+      cargarPanel();
+      setInterval(cargarPanel, 15000);
+    });
+  </script>
+</body>
+</html>

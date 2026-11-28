@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AccesoCUT · Registro de alumno</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@700;800&display=swap">
+  <link rel="stylesheet" href="/css/estilos.css">
+  <link rel="icon" href="/icono.svg">
+</head>
+<body>
+  <header class="barra">
+    <a class="marca" href="/"><span class="marca-icono">P</span><span>AccesoCUT<small>Registro de alumno</small></span></a>
+    <span class="espacio"></span>
+    <a class="boton fantasma" href="/">Ya tengo cuenta</a>
+  </header>
+
+  <main class="contenedor" style="max-width:900px">
+    <div id="vista-form">
+      <h1>Registra tu vehículo</h1>
+      <p class="tenue">Administración revisará tus documentos. Cuando tu cuenta esté aprobada podrás generar tu pase QR para entrar al estacionamiento.</p>
+
+      <form id="form" class="tarjeta" novalidate>
+        <fieldset>
+          <p class="paso"><span>1</span>Datos personales</p>
+          <div class="rejilla col-2">
+            <div class="campo"><label for="nombre">Nombre completo</label><input id="nombre" name="nombre" autocomplete="name" required></div>
+            <div class="campo"><label for="codigo">Código de estudiante</label><input id="codigo" name="codigo" inputmode="numeric" maxlength="10" required><span class="ayuda">Será tu usuario para iniciar sesión.</span></div>
+            <div class="campo"><label for="carrera">Carrera</label><input id="carrera" name="carrera" list="carreras" required></div>
+            <div class="campo"><label for="edad">Edad <span class="tenue">(opcional)</span></label><input id="edad" name="edad" type="number" min="15" max="99"></div>
+            <div class="campo"><label for="correo">Correo institucional</label><input id="correo" name="correo" type="email" autocomplete="email" placeholder="nombre@alumnos.udg.mx" required></div>
+            <div class="campo"><label for="telefono">Teléfono <span class="tenue">(opcional)</span></label><input id="telefono" name="telefono" type="tel" maxlength="15"></div>
+          </div>
+          <datalist id="carreras">
+            <option>Ingeniería en Ciencias Computacionales</option>
+            <option>Ingeniería en Nanotecnología</option>
+            <option>Ingeniería en Energía</option>
+            <option>Ingeniería en Diseño Molecular de Materiales</option>
+            <option>Ingeniería en Sistemas Biológicos</option>
+            <option>Abogado</option>
+            <option>Contaduría Pública</option>
+            <option>Administración de Negocios</option>
+            <option>Médico Cirujano y Partero</option>
+            <option>Nutrición</option>
+            <option>Gerontología</option>
+            <option>Arquitectura</option>
+            <option>Diseño de Artesanía</option>
+            <option>Historia del Arte</option>
+          </datalist>
+        </fieldset>
+
+        <fieldset style="margin-top:12px">
+          <p class="paso"><span>2</span>Vehículo</p>
+          <div class="campo">
+            <label>Tipo de vehículo</label>
+            <div class="opciones">
+              <div class="opcion"><input type="radio" name="tipo" id="t-moto" value="motocicleta" checked><label for="t-moto">🏍️ Motocicleta</label></div>
+              <div class="opcion"><input type="radio" name="tipo" id="t-auto" value="automovil"><label for="t-auto">🚗 Automóvil</label></div>
+            </div>
+          </div>
+          <div class="rejilla col-2">
+            <div class="campo"><label for="placas">Placas</label><input id="placas" name="placas" class="placas-input" maxlength="10" placeholder="ABC12D" required></div>
+            <div class="campo"><label for="color">Color</label><input id="color" name="color" required></div>
+            <div class="campo"><label for="marca">Marca</label><input id="marca" name="marca" placeholder="Italika, Honda, Yamaha…" required></div>
+            <div class="campo"><label for="modelo">Modelo <span class="tenue">(opcional)</span></label><input id="modelo" name="modelo"></div>
+          </div>
+        </fieldset>
+
+        <fieldset style="margin-top:12px">
+          <p class="paso"><span>3</span>Fotos y documentos</p>
+          <p class="tenue" style="margin-top:-6px">Foto clara o PDF. Las fotos se reducen automáticamente antes de enviarse.</p>
+          <div class="subidas">
+            <label class="subida" data-campo="foto_vehiculo"><input type="file" accept="image/*" capture="environment"><span class="icono">🏍️</span>Foto del vehículo<span class="tenue">con placas visibles</span></label>
+            <label class="subida" data-campo="licencia"><input type="file" accept="image/*,application/pdf"><span class="icono">🪪</span>Licencia de conducir</label>
+            <label class="subida" data-campo="credencial"><input type="file" accept="image/*,application/pdf"><span class="icono">🎓</span>Credencial de estudiante</label>
+            <label class="subida" data-campo="tarjeta"><input type="file" accept="image/*,application/pdf"><span class="icono">📄</span>Tarjeta de circulación</label>
+          </div>
+        </fieldset>
+
+        <fieldset style="margin-top:22px">
+          <p class="paso"><span>4</span>Contraseña</p>
+          <div class="rejilla col-2">
+            <div class="campo"><label for="clave">Contraseña</label><input id="clave" name="clave" type="password" autocomplete="new-password" minlength="6" required><span class="ayuda">Mínimo 6 caracteres.</span></div>
+            <div class="campo"><label for="clave2">Confirmar contraseña</label><input id="clave2" name="clave2" type="password" autocomplete="new-password" required></div>
+          </div>
+          <label style="display:flex; gap:10px; align-items:flex-start; font-size:13px; margin:4px 0 18px">
+            <input type="checkbox" id="acepto" style="width:auto; margin-top:3px">
+            <span>Acepto que mis datos y documentos se usen únicamente para el control de acceso vehicular del centro universitario.</span>
+          </label>
+        </fieldset>
+
+        <div id="error" class="aviso error oculto"></div>
+        <button class="boton ambar grande" id="enviar">Enviar registro</button>
+      </form>
+    </div>
+
+    <div id="vista-listo" class="oculto">
+      <div class="tarjeta" style="text-align:center; padding:40px 24px">
+        <div style="font-size:52px">✅</div>
+        <h1>¡Registro enviado!</h1>
+        <p class="tenue">Tu folio es <b class="mono" id="folio"></b>. Administración revisará tus documentos; entra con tu código para ver si ya fue aprobado.</p>
+        <a class="boton" href="/">Ir a iniciar sesión</a>
+      </div>
+    </div>
+  </main>
+
+  <script src="/js/comun.js"></script>
+  <script>
+    const archivos = {}; // campo → data URL
+
+    // Reduce las fotos a máximo 1600 px en JPEG para que el envío sea rápido
+    function comprimir(archivo) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const escala = Math.min(1, 1600 / Math.max(img.width, img.height));
+          const lienzo = document.createElement('canvas');
+          lienzo.width = Math.round(img.width * escala);
+          lienzo.height = Math.round(img.height * escala);
+          lienzo.getContext('2d').drawImage(img, 0, 0, lienzo.width, lienzo.height);
+          URL.revokeObjectURL(img.src);
+          resolve(lienzo.toDataURL('image/jpeg', 0.82));
+        };
+        img.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+        img.src = URL.createObjectURL(archivo);
+      });
+    }
+    const leerComoDataUrl = (archivo) => new Promise((resolve, reject) => {
+      const lector = new FileReader();
+      lector.onload = () => resolve(lector.result);
+      lector.onerror = () => reject(new Error('No se pudo leer el archivo.'));
+      lector.readAsDataURL(archivo);
+    });
+
+    document.querySelectorAll('.subida').forEach((caja) => {
+      caja.querySelector('input').addEventListener('change', async (e) => {
+        const archivo = e.target.files[0];
+        if (!archivo) return;
+        try {
+          const esPdf = archivo.type === 'application/pdf';
+          if (esPdf && archivo.size > 6 * 1024 * 1024) throw new Error('El PDF pesa más de 6 MB.');
+          const datos = esPdf ? await leerComoDataUrl(archivo) : await comprimir(archivo);
+          archivos[caja.dataset.campo] = datos;
+          caja.querySelectorAll('img, .pdf').forEach((n) => n.remove());
+          caja.insertAdjacentHTML('beforeend', esPdf ? `<span class="pdf">PDF · ${esc(archivo.name)}</span>` : `<img src="${datos}" alt="">`);
+          caja.classList.add('lista');
+        } catch (err) {
+          aviso(err.message, 'error');
+        }
+      });
+    });
+
+    document.getElementById('placas').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+    document.getElementById('codigo').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, ''); });
+
+    const form = document.getElementById('form');
+    const error = document.getElementById('error');
+    function mostrarError(msg) { error.textContent = msg; error.classList.remove('oculto'); error.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      error.classList.add('oculto');
+      const f = form.elements;
+      const faltan = ['nombre', 'codigo', 'carrera', 'correo', 'placas', 'color', 'marca'].filter((k) => !f[k].value.trim());
+      if (faltan.length) { f[faltan[0]].focus(); return mostrarError('Completa todos los campos obligatorios.'); }
+      const sinDoc = [['foto_vehiculo', 'la foto del vehículo'], ['licencia', 'la licencia'], ['credencial', 'la credencial'], ['tarjeta', 'la tarjeta de circulación']].find(([k]) => !archivos[k]);
+      if (sinDoc) return mostrarError(`Falta subir ${sinDoc[1]}.`);
+      if (f.clave.value.length < 6) return mostrarError('La contraseña debe tener al menos 6 caracteres.');
+      if (f.clave.value !== f.clave2.value) return mostrarError('Las contraseñas no coinciden.');
+      if (!document.getElementById('acepto').checked) return mostrarError('Debes aceptar el uso de tus datos para continuar.');
+
+      const boton = document.getElementById('enviar');
+      boton.disabled = true;
+      boton.textContent = 'Enviando…';
+      try {
+        const r = await api('/api/registro', { body: {
+          nombre: f.nombre.value, codigo: f.codigo.value, carrera: f.carrera.value, edad: f.edad.value,
+          correo: f.correo.value, telefono: f.telefono.value, tipo: form.querySelector('[name=tipo]:checked').value,
+          placas: f.placas.value, marca: f.marca.value, modelo: f.modelo.value, color: f.color.value,
+          clave: f.clave.value, documentos: archivos,
+        } });
+        document.getElementById('folio').textContent = r.folio;
+        document.getElementById('vista-form').classList.add('oculto');
+        document.getElementById('vista-listo').classList.remove('oculto');
+        scrollTo(0, 0);
+      } catch (err) {
+        mostrarError(err.message);
+      } finally {
+        boton.disabled = false;
+        boton.textContent = 'Enviar registro';
+      }
+    });
+  </script>
+</body>
+</html>
